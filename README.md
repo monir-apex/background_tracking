@@ -28,12 +28,66 @@ configure, so your backend can answer "who is near me right now?".
 
 ---
 
+## Implementation guide (checklist)
+
+Follow these steps in order to add the plugin to a Flutter app. Each step
+links to its detailed section below.
+
+1. **Add the dependency.** Add it from GitHub and run `flutter pub get`
+   ([Install](#install)).
+2. **Android:** make sure `minSdk` is at least 23 and `compileSdk` is at
+   least 34. Optionally add a notification icon ([Android setup](#android-setup)).
+3. **iOS:** set the deployment target to 13.0 or later, add the three
+   `Info.plist` keys, and add the one-line `AppDelegate` hook
+   ([iOS setup](#ios-setup)).
+4. **Backend:** create an HTTPS endpoint that accepts the JSON `POST`
+   ([Upload request](#upload-request)).
+5. **Configure after login:** call `NearbyTracker.configure(...)` with your
+   URL and auth headers, and again on every app launch so the token stays fresh
+   ([Host integration](#host-integration)).
+6. **Ask for permission:** show your own background-location disclosure,
+   then call `requestPermission()` until you get `always`.
+7. **Start:** call `NearbyTracker.start()` while the app is visible.
+8. **Keep the token fresh:** call `updateHeaders()` on token refresh and on
+   `UNAUTHORIZED` ([Token refresh](#token-refresh)).
+9. **Stop on logout:** call `NearbyTracker.stop()`.
+10. **Before release:** complete the Play Console declarations and the App
+    Store review notes ([Store review](#store-review-and-oem-notes)).
+
+---
+
 ## Install
+
+### From GitHub (recommended)
+
+```yaml
+dependencies:
+  nearby_tracker:            # the package name, not the repo name
+    git:
+      url: https://github.com/monir-apex/background_tracking.git
+      ref: v0.2.0            # a tag, so `main` changes never reach you by surprise
+```
+
+```bash
+flutter pub get
+```
+
+To upgrade later, change `ref` to the new tag and run
+`flutter pub upgrade nearby_tracker`. `ref: main` also works but follows
+every push.
+
+### From a local checkout
 
 ```yaml
 dependencies:
   nearby_tracker:
-    path: ../nearby_tracker   # or a git / pub reference
+    path: ../nearby_tracker
+```
+
+Then import it:
+
+```dart
+import 'package:nearby_tracker/nearby_tracker.dart';
 ```
 
 ### Android setup
@@ -45,7 +99,17 @@ The plugin's manifest is merged into your app automatically. It declares:
 - `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`
 - the `LocationService` and `BootReceiver`
 
-Your app needs `compileSdk` 34 or newer.
+Your app needs `compileSdk` 34 or newer and `minSdk` 23 or newer. In
+`android/app/build.gradle.kts`:
+
+```kotlin
+android {
+    compileSdk = 34          // or flutter.compileSdkVersion if it is ≥ 34
+    defaultConfig {
+        minSdk = 23          // or flutter.minSdkVersion if it is ≥ 23
+    }
+}
+```
 
 **Notification icon (recommended).** Android requires a notification while
 tracking. By default the plugin uses your launcher icon, which often shows
@@ -61,6 +125,10 @@ minimum-importance channel, so on most devices it stays collapsed and shows
 no status-bar icon.
 
 ### iOS setup
+
+**0. Deployment target.** Use iOS 13.0 or later. If you use CocoaPods, set
+`platform :ios, '13.0'` (or higher) in `ios/Podfile`. Current Xcode needs
+15.0 or later for app targets anyway.
 
 **1. Info.plist.** Add these keys. Without `UIBackgroundModes` → `location`
 the plugin cannot track in the background. It logs a warning instead of
@@ -100,6 +168,15 @@ import nearby_tracker
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
   }
 }
+```
+
+If your project uses the older template (no `SceneDelegate.swift`, with
+`GeneratedPluginRegistrant.register(with: self)` inside
+`didFinishLaunchingWithOptions`), add the same line before that call:
+
+```swift
+NearbyTrackerPlugin.resumeTrackingIfNeeded()
+GeneratedPluginRegistrant.register(with: self)
 ```
 
 The call is idempotent and does nothing unless the user opted in. Without
